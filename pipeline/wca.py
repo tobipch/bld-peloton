@@ -59,9 +59,16 @@ def load(zip_path, event, start_date):
         comps[r["id"]] = {"id": r["id"], "name": r["name"], "country_id": r["country_id"],
                           "start_date": _date(r["year"], r["month"], r["day"]), "end_date": end}
 
-    results = {}
+    worlds = {r["competition_id"] for r in _rows(zf, "championships")
+              if r["championship_type"] == "world"}
+    results, worlds_results = {}, []
     for r in _rows(zf, "results"):
-        if r["event_id"] != event or r["competition_id"] not in comps:
+        if r["event_id"] != event:
+            continue
+        if r["competition_id"] in worlds:
+            worlds_results.append({"competition_id": r["competition_id"], "person_id": r["person_id"],
+                                   "round_type_id": r["round_type_id"], "best": int(r["best"])})
+        if r["competition_id"] not in comps:
             continue
         rid = int(r["id"])
         results[rid] = {"id": rid, "competition_id": r["competition_id"],
@@ -85,6 +92,9 @@ def load(zip_path, event, start_date):
             persons[r["wca_id"]] = {"wca_id": r["wca_id"], "name": r["name"],
                                     "country_id": r["country_id"], "gender": r["gender"]}
 
+    pb_single = {r["person_id"]: int(r["best"]) for r in _rows(zf, "ranks_single")
+                 if r["event_id"] == event}
+
     countries = [{"id": r["id"], "name": r["name"], "continent_id": r["continent_id"],
                   "iso2": r["iso2"]} for r in _rows(zf, "countries")]
     round_types = [{"id": r["id"], "name": r["name"], "final": int(r["final"]),
@@ -93,5 +103,5 @@ def load(zip_path, event, start_date):
                 "expected_solve_count": int(r["expected_solve_count"])}
                for r in _rows(zf, "formats")]
     return {"meta": meta, "competitions": comps, "results": list(results.values()),
-            "persons": persons, "countries": countries, "round_types": round_types,
+            "persons": persons, "worlds_results": worlds_results, "pb_single": pb_single, "countries": countries, "round_types": round_types,
             "formats": formats}

@@ -2,7 +2,7 @@ name: weekly
 
 on:
   schedule:
-    - cron: "23 4 * * 1"   # Monday 04:23 UTC: full run (sync + ranking + site)
+    - cron: "23 4 * * 1"   # Monday 04:23 UTC: full run (sync + ranking + Worlds + site)
     - cron: "41 3 * * *"   # daily: only finishes a pending initial load, else no-op
   workflow_dispatch:
 
@@ -21,5 +21,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Sync WCA export to D1
-        run: python pipeline/sync.py
+      - run: pip install -r requirements.txt
+      - name: Sync, ranking, Worlds simulation
+        run: python pipeline/run.py
+      - name: Deploy site to Cloudflare Pages
+        if: hashFiles('site/data/meta.json') != ''
+        run: |
+          npx --yes wrangler@4.156.0 pages project create bld-peloton --production-branch main || true
+          npx --yes wrangler@4.156.0 pages deploy site --project-name bld-peloton --branch main --commit-dirty=true
