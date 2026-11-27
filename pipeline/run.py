@@ -63,8 +63,16 @@ def compare(cur, prev, persons):
     return {"top": rows[:200], "up": up, "down": down, "new_top": new, "me": me, "neighbours": hood}
 
 
+def backfill_dates(today, min_date):
+    """Weekly dates today - w weeks (w = BACKFILL_WEEKS..1) older than the oldest snapshot."""
+    dates = [(dt.date.fromisoformat(today) - dt.timedelta(weeks=w)).isoformat()
+             for w in range(BACKFILL_WEEKS, 0, -1)]
+    return [d for d in dates if min_date is None or d < min_date]
+
+
 def previous_snapshot(db, date):
-    d = db.query("SELECT MAX(snapshot_date) AS d FROM ranking_snapshots WHERE snapshot_date < ?", [date])
+    cutoff = (dt.date.fromisoformat(date) - dt.timedelta(days=6)).isoformat()
+    d = db.query("SELECT MAX(snapshot_date) AS d FROM ranking_snapshots WHERE snapshot_date <= ?", [cutoff])
     if not d or not d[0]["d"]:
         return None, []
     rows = db.query("SELECT person_id, rank FROM ranking_snapshots WHERE snapshot_date = ?", [d[0]["d"]])
@@ -79,7 +87,7 @@ def dump(name, obj):
 
 def main():
     out = sync.main()
-    if out is None:          # catch-up run with nothing to do
+    if out is None or os.environ.get("CATCHUP_ONLY") == "1":   # catch-up runs only sync
         return
     data, db, info = out
     w_sync = db.rows_written
@@ -89,10 +97,9 @@ def main():
     rounds, field, start = worlds.rounds_and_field(wcif, config.EVENT)
 
     # backfill weekly history once (only when the sync left enough budget)
-    have = db.query("SELECT COUNT(*) AS n FROM ranking_snapshots WHERE snapshot_date < ?", [today])[0]["n"]
-    if have == 0 and w_sync < 40_000:
-        for w in range(BACKFILL_WEEKS, 0, -1):
-            d = (dt.date.fromisoformat(today) - dt.timedelta(weeks=w)).isoformat()
+    if w_sync < 40_000:
+        min_date = db.query("SELECT MIN(snapshot_date) AS d FROM ranking_snapshots")[0]["d"]
+        for d in backfill_dates(today, min_date):
             rows, _ = model.rank(data, d)
             write_snapshot(db, d, rows)
             write_chance(db, d, worlds.simulate(data, d, rounds, field, n_sims=5000))
