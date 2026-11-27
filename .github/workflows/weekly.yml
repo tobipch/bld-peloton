@@ -1,0 +1,25 @@
+name: weekly
+
+on:
+  schedule:
+    - cron: "23 4 * * 1"   # Monday 04:23 UTC: full run (sync + ranking + site)
+    - cron: "41 3 * * *"   # daily: only finishes a pending initial load, else no-op
+  workflow_dispatch:
+
+concurrency: weekly
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CATCHUP_ONLY: ${{ github.event.schedule == '41 3 * * *' && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Sync WCA export to D1
+        run: python pipeline/sync.py
